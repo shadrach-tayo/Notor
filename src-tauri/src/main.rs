@@ -59,6 +59,8 @@ async fn dismiss_alert(window: Window) -> Result<(), String> {
     }
 }
 
+use tauri_plugin_shell::ShellExt;
+
 #[tauri::command]
 async fn start_google_login(
     window: Window,
@@ -68,7 +70,7 @@ async fn start_google_login(
         return Err("Notor is still starting".to_string());
     };
     match session.begin().await {
-        Ok(started) => match tauri::api::shell::open(&window.shell_scope(), &started.url, None) {
+        Ok(started) => match window.shell().open(&started.url, None) {
             Ok(()) => Ok(serde_json::json!({ "phase": "waiting", "state": started.state })),
             Err(_) => Ok(serde_json::json!({ "phase": "open_failed", "url": started.url })),
         },
@@ -95,7 +97,7 @@ async fn open_sign_in_page(
     let Some(url) = session.active_url() else {
         return Err("nothing_to_finish".to_string());
     };
-    tauri::api::shell::open(&window.shell_scope(), url, None).map_err(|_| "open_failed".to_string())
+    window.shell().open(url, None).map_err(|_| "open_failed".to_string())
 }
 
 fn event_to_relative_time_string(
@@ -349,6 +351,9 @@ async fn get_preferences(window: Window) -> Result<Preferences, String> {
 #[tokio::main]
 async fn main() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_shell::init())
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             app_loaded,
@@ -369,7 +374,7 @@ async fn main() {
         ])
         .on_system_tray_event(move |app, event| match event {
             SystemTrayEvent::RightClick { position, size, .. } => {
-                let window = app.get_window("main").unwrap();
+                let window = app.get_webview_window("main").unwrap();
                 let visible = window.is_visible().unwrap();
                 if visible {
                     window.hide().unwrap();
@@ -404,7 +409,7 @@ async fn main() {
                     std::process::exit(0);
                 } else if id.as_str() == "show_app" {
                     println!("show app");
-                    let window = app.get_window("main").unwrap();
+                    let window = app.get_webview_window("main").unwrap();
                     // let visible = window.is_visible().unwrap();
                     window.show().unwrap();
                     window.set_focus().unwrap();
@@ -456,7 +461,7 @@ async fn main() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
-            let window = app.get_window("main").unwrap();
+            let window = app.get_webview_window("main").unwrap();
             window.hide().expect("Failed to hide main window");
 
             #[cfg(target_os = "macos")]
@@ -481,7 +486,7 @@ async fn main() {
             // let boxed_handle = Box::new(handle);
 
             thread::spawn(move || {
-                server::start(handle).unwrap();
+                server::start(handle.clone()).unwrap();
             });
 
             let is_debug_mode = if cfg!(debug_assertions) { true } else { false };

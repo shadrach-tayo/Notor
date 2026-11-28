@@ -2,87 +2,61 @@
   "build": {
     "beforeBuildCommand": "npm run build",
     "beforeDevCommand": "npm run dev",
-    "devPath": "http://localhost:3000",
-    "distDir": "../out"
+    "frontendDist": "../out",
+    "devUrl": "http://localhost:3000"
   },
-  "package": {
-    "productName": "notor",
-    "version": "0.1.12"
-  },
-  "tauri": {
-    "systemTray": {
-      "iconPath": "icons/icon.png",
-      "iconAsTemplate": true
+  "bundle": {
+    "active": true,
+    "category": "DeveloperTool",
+    "copyright": "",
+    "targets": "all",
+    "externalBin": [],
+    "icon": [
+      "resources/icons/32x32.png",
+      "resources/icons/128x128.png",
+      "resources/icons/128x128@2x.png",
+      "resources/icons/icon.icns",
+      "resources/icons/icon.ico"
+    ],
+    "windows": {
+      "certificateThumbprint": null,
+      "digestAlgorithm": "sha256",
+      "timestampUrl": ""
     },
-    "allowlist": {
-      "all": false,
-      "window": {
-        "startDragging": false,
-        "setFullscreen": true
-      },
-      "shell": {
-        "all": false,
-        "open": true
-      },
-      "notification": {
-        "all": true
-      }
+    "longDescription": "",
+    "macOS": {
+      "entitlements": null,
+      "exceptionDomain": "",
+      "frameworks": [],
+      "providerShortName": null,
+      "signingIdentity": null
     },
-    "bundle": {
-      "active": true,
-      "category": "DeveloperTool",
-      "copyright": "",
+    "resources": ["resources/icons/32x32.png"],
+    "shortDescription": "",
+    "linux": {
       "deb": {
         "depends": []
-      },
-      "externalBin": [],
-      "icon": [
-        "resources/icons/32x32.png",
-        "resources/icons/128x128.png",
-        "resources/icons/128x128@2x.png",
-        "resources/icons/icon.icns",
-        "resources/icons/icon.ico"
-      ],
-      "identifier": "notor",
-      "longDescription": "",
-      "macOS": {
-        "entitlements": null,
-        "exceptionDomain": "",
-        "frameworks": [],
-        "providerShortName": null,
-        "signingIdentity": null
-      },
-      "resources": ["resources/icons/32x32.png", "resources/*"],
-      "shortDescription": "",
-      "targets": "all",
-      "windows": {
-        "certificateThumbprint": null,
-        "digestAlgorithm": "sha256",
-        "timestampUrl": ""
       }
     },
-    "security": {
-      "csp": null,
-      "dangerousRemoteDomainIpcAccess": [
-        {
-          "domain": "tauri.localhost",
-          "enableTauriAPI": true,
-          "windows": ["main", "auth", "alert"]
-        },
-        {
-          "domain": "notor.vercel.app",
-          "enableTauriAPI": true,
-          "windows": ["main", "auth", "alert"]
-        }
-      ]
-    },
+    "createUpdaterArtifacts": "v1Compatible"
+  },
+  "productName": "notor",
+  "mainBinaryName": "notor",
+  "version": "0.1.12",
+  "identifier": "notor",
+  "plugins": {
     "updater": {
-      "active": true,
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDFBQ0FBQjgxRDgzNEVGQ0EKUldUSzd6VFlnYXZLR3FwZzUwSnJwS0R2TklZNWZDWmxXbk5YaUFKalZmQ0tuRHM5QUNwQXpnWVIK",
       "endpoints": [
         "https://cdn.crabnebula.app/update/notor/notor/{{target}}-{{arch}}/{{current_version}}"
       ],
-      "dialog": true,
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDFBQ0FBQjgxRDgzNEVGQ0EKUldUSzd6VFlnYXZLR3FwZzUwSnJwS0R2TklZNWZDWmxXbk5YaUFKalZmQ0tuRHM5QUNwQXpnWVIK"
+      "requireSignedVersion": true
+    }
+  },
+  "app": {
+    "trayIcon": {
+      "iconPath": "icons/icon.png",
+      "iconAsTemplate": true
     },
     "windows": [
       {
@@ -91,8 +65,12 @@
         "resizable": false,
         "title": "events",
         "width": 300,
-        "decorations": false
+        "decorations": false,
+        "useHttpsScheme": true
       }
-    ]
+    ],
+    "security": {
+      "csp": null
+    }
   }
 }

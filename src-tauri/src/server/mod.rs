@@ -16,17 +16,17 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::{fs, path::PathBuf};
 use tauri::api::notification::{Notification, Sound};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, Emitter};
 
 use crate::update_try_app;
 
 pub fn open_auth_window(app: &AppHandle) -> Result<(), String> {
-    if let Some(auth_window) = app.get_window("auth") {
+    if let Some(auth_window) = app.get_webview_window("auth") {
         auth_window.show().unwrap();
         auth_window.close().unwrap();
     }
     let mut window_builder =
-        tauri::WindowBuilder::new(app, "auth", tauri::WindowUrl::App("signin".into()))
+        tauri::WebviewWindowBuilder::new(app, "auth", tauri::WebviewUrl::App("signin".into()))
             .center()
             .title("Notor".to_string());
     #[cfg(target_os = "macos")]
@@ -45,7 +45,7 @@ pub fn open_auth_window(app: &AppHandle) -> Result<(), String> {
 }
 
 pub async fn open_alert_window(app: &AppHandle, title: String) -> Result<(), String> {
-    if let Some(auth_window) = app.get_window("alert") {
+    if let Some(auth_window) = app.get_webview_window("alert") {
         println!(
             "check current alert {}:{}",
             &auth_window.title().unwrap(),
@@ -60,7 +60,7 @@ pub async fn open_alert_window(app: &AppHandle, title: String) -> Result<(), Str
     }
 
     let mut window_builder =
-        tauri::WindowBuilder::new(app, "alert", tauri::WindowUrl::App("alert".into()))
+        tauri::WebviewWindowBuilder::new(app, "alert", tauri::WebviewUrl::App("alert".into()))
             .center()
             .title(title);
     #[cfg(target_os = "macos")]
@@ -184,7 +184,7 @@ pub async fn run_timer_until_stopped(handle: AppHandle) -> Result<(), anyhow::Er
                     "Event reminder due {} offset {}",
                     event.summary, reminder.offset_minutes
                 );
-                let window = handle.get_window("main");
+                let window = handle.get_webview_window("main");
                 if let Some(window) = window {
                     if let Err(err) = window.emit("alert", &event) {
                         println!("Failed to emit alert: {err}");
@@ -199,7 +199,7 @@ pub async fn run_timer_until_stopped(handle: AppHandle) -> Result<(), anyhow::Er
                         event.summary, reminder.offset_minutes
                     )
                 };
-                if let Err(err) = Notification::new(&handle.config().tauri.bundle.identifier)
+                if let Err(err) = Notification::new(&handle.config().identifier)
                     .title(event.summary.to_string())
                     .body(body)
                     .sound(Sound::Default)
@@ -219,7 +219,7 @@ pub async fn run_timer_until_stopped(handle: AppHandle) -> Result<(), anyhow::Er
 }
 
 fn fired_alerts_path(handle: &AppHandle) -> PathBuf {
-    tauri::api::path::app_data_dir(&handle.config())
+    handle.path().app_data_dir()
         .unwrap_or_default()
         .join("fired_alerts.json")
 }
@@ -230,7 +230,7 @@ fn fired_alerts_path(handle: &AppHandle) -> PathBuf {
 #[allow(dead_code)]
 pub async fn migrate_app_state(app_handle: &AppHandle) -> Result<(), String> {
     let data_path =
-        tauri::api::path::app_data_dir(&app_handle.config()).unwrap_or(PathBuf::default());
+        app_handle.path().app_data_dir().unwrap_or(PathBuf::default());
     let old_path: PathBuf = data_path.join("googleauthtoken.json");
     let new_path: PathBuf = data_path.join("notor_accounts.json");
 
@@ -269,7 +269,7 @@ pub async fn migrate_app_state(app_handle: &AppHandle) -> Result<(), String> {
 #[allow(dead_code)]
 pub async fn read_account_state(app_handle: &AppHandle) -> Result<Vec<StateToken>, String> {
     let data_path =
-        tauri::api::path::app_data_dir(&app_handle.config()).unwrap_or(PathBuf::default());
+        app_handle.path().app_data_dir().unwrap_or(PathBuf::default());
     let token_path: PathBuf = data_path.join("notor_accounts.json");
     let tokens = match fs::read_to_string(token_path.clone()) {
         Ok(tokens) => {
@@ -297,13 +297,13 @@ pub async fn read_account_state(app_handle: &AppHandle) -> Result<Vec<StateToken
 
 pub async fn get_app_preferences(app_handle: &AppHandle) -> Result<Preferences, String> {
     let storage_path =
-        tauri::api::path::app_data_dir(&app_handle.config()).unwrap_or(PathBuf::default());
+        app_handle.path().app_data_dir().unwrap_or(PathBuf::default());
     Preferences::load_from_file(storage_path).await
 }
 
 #[tokio::main]
 pub async fn start(app: AppHandle) -> std::io::Result<()> {
-    let data_path = tauri::api::path::app_data_dir(&app.config()).unwrap_or(PathBuf::default());
+    let data_path = app.path().app_data_dir().unwrap_or(PathBuf::default());
     let preferences = get_app_preferences(&app)
         .await
         .unwrap_or_else(|_| Preferences::default());
@@ -384,12 +384,12 @@ fn sign_in_session(
             calendars.commit_signed_in_account(token, &prefs)
         }),
         Arc::new(move |update| {
-            if let Some(auth) = app_for_events.get_window("auth") {
+            if let Some(auth) = app_for_events.get_webview_window("auth") {
                 let _ = auth.emit("google-signin", &update);
             }
             if update.ok {
                 if let Some(token) = update.token.clone() {
-                    if let Some(main) = app_for_events.get_window("main") {
+                    if let Some(main) = app_for_events.get_webview_window("main") {
                         let _ = main.emit("GOOGLE_AUTH_CREDENTIALS", &token);
                     }
                     *app_for_events
@@ -398,7 +398,7 @@ fn sign_in_session(
                         .lock()
                         .unwrap() = token;
                 }
-                if let Some(auth) = app_for_events.get_window("auth") {
+                if let Some(auth) = app_for_events.get_webview_window("auth") {
                     let _ = auth.close();
                 }
             }

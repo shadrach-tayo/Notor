@@ -8,7 +8,7 @@ import {
   AccordionItem,
   Accordion,
 } from "@/components/ui/accordion";
-import { invoke } from "@tauri-apps/api/tauri";
+import { invoke } from "@tauri-apps/api/core";
 import { TrashIcon } from "@/components/icons/icons";
 import { GoogleAuthToken } from "@/slices/authSlice";
 import { useEffect, useState } from "react";

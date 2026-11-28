@@ -16,7 +16,7 @@ import { setAlert } from "@/slices/alert";
 import { useAuthToken, useEventsGroups, useUser } from "@/slices/hooks";
 import { useSetter } from "@/store/accessors";
 import { listen } from "@tauri-apps/api/event";
-import { invoke } from "@tauri-apps/api/tauri";
+import { invoke } from "@tauri-apps/api/core";
 // import {scheduler} from "@/lib/Scheduler";
 // import {EventStartEvent} from "@/lib/customEvents";
 
@@ -24,7 +24,7 @@ import {
   isPermissionGranted,
   requestPermission,
   sendNotification,
-} from "@tauri-apps/api/notification";
+} from "@tauri-apps/plugin-notification";
 
 /** Demo fixture only — synthetic placeholder data, not real calendar content. */
 export const demoStandUpEvent = {

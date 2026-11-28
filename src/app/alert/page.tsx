@@ -2,7 +2,7 @@
 import {Providers} from "@/AppProviders";
 import {Button} from "@/components/ui/button";
 import {useAlert, useUser} from "@/slices/hooks";
-import {invoke} from "@tauri-apps/api/tauri";
+import {invoke} from "@tauri-apps/api/core";
 import {useCallback, useEffect, useMemo, useState} from "react";
 import {formatDistance} from "date-fns";
 import {cn} from "@/lib/utils";
@@ -11,7 +11,7 @@ import {
     Schema$Event,
     Schema$EventAttendee,
 } from "@/services/api/googleCalendar";
-import {open} from "@tauri-apps/api/shell";
+import {open} from "@tauri-apps/plugin-shell";
 import {GoogleMeetIcon, ZoomMeetIcon} from "@/components/icons/icons";
 import {listen} from "@tauri-apps/api/event";
 import {GoogleAuthToken, setToken} from "@/slices/authSlice";

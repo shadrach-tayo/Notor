@@ -15,7 +15,7 @@ name = "app"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [build-dependencies]
-tauri-build = { version = "1.5.1", features = [] }
+tauri-build = { version = "2", features = [] }
 
 [dependencies]
 serde_json = "1.0.116"
@@ -35,12 +35,14 @@ auto-launch = "0.5.0"
 anyhow = "1.0.80"
 iana-time-zone = "0.1.63"
 futures = { version = "0.3.30", features = ["default"] }
+tauri-plugin-shell = "2"
+tauri-plugin-notification = "2"
 #fix-path-env = { git = "https://github.com/tauri-apps/fix-path-env-rs" }
 
 [dependencies.tauri]
-version = "1.6.1"
+version = "2"
 # todo: remove "devtools" in release builds
-features = [ "updater", "window-set-fullscreen", "notification-all", "shell-open", "system-tray", "devtools"]
+features = [ "devtools", "tray-icon"]
 
 [features]
 # this feature is used for production builds or when `devPath` points to the filesystem and the built-in dev server is disabled.
@@ -49,3 +51,6 @@ features = [ "updater", "window-set-fullscreen", "notification-all", "shell-open
 custom-protocol = [ "tauri/custom-protocol" ]
 # Test-only: the real clock and system timezone panic, so callers must pass a WallClock.
 clock = []
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-updater = "2"
