@@ -11,10 +11,10 @@ use app::types::{GoogleAuthToken, Preferences};
 use app::utils::{get_date_time, get_human_readable_time, time_to_relative_format};
 use google_calendar::types::Event;
 use std::thread;
-use tauri::{
-    AppHandle, CustomMenuItem, Manager, PhysicalPosition, SystemTray, SystemTrayEvent,
-    SystemTrayMenu, SystemTrayMenuItem, Window,
-};
+use tauri::menu::{IconMenuItem, Menu, MenuItem, NativeIcon, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Manager, PhysicalPosition, Window};
+use tauri_plugin_updater::UpdaterExt;
 
 #[tauri::command]
 async fn app_loaded(
@@ -70,7 +70,7 @@ async fn start_google_login(
         return Err("Notor is still starting".to_string());
     };
     match session.begin().await {
-        Ok(started) => match window.shell().open(&started.url, None) {
+        Ok(started) => match window.shell().open(started.url.clone(), None) {
             Ok(()) => Ok(serde_json::json!({ "phase": "waiting", "state": started.state })),
             Err(_) => Ok(serde_json::json!({ "phase": "open_failed", "url": started.url })),
         },
@@ -97,23 +97,61 @@ async fn open_sign_in_page(
     let Some(url) = session.active_url() else {
         return Err("nothing_to_finish".to_string());
     };
-    window.shell().open(url, None).map_err(|_| "open_failed".to_string())
+    window
+        .shell()
+        .open(url, None)
+        .map_err(|_| "open_failed".to_string())
 }
 
-fn event_to_relative_time_string(
-    event: &Event,
-    menu: &mut Vec<CustomMenuItem>,
-) -> Vec<CustomMenuItem> {
+const TRAY_ID: &str = "events_tray";
+
+fn append_menu_item(
+    app: &AppHandle,
+    menu: &Menu<tauri::Wry>,
+    id: impl AsRef<str>,
+    label: impl AsRef<str>,
+    enabled: bool,
+) -> Result<(), String> {
+    let item = MenuItem::with_id(app, id.as_ref(), label.as_ref(), enabled, None::<&str>)
+        .map_err(|err| err.to_string())?;
+    menu.append(&item).map_err(|err| err.to_string())
+}
+
+fn append_header(
+    app: &AppHandle,
+    menu: &Menu<tauri::Wry>,
+    id: &str,
+    label: String,
+    icon: NativeIcon,
+) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let header =
+            IconMenuItem::with_id_and_native_icon(app, id, label, false, Some(icon), None::<&str>)
+                .map_err(|err| err.to_string())?;
+        menu.append(&header).map_err(|err| err.to_string())?;
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = icon;
+        append_menu_item(app, menu, id, label, false)?;
+    }
+    Ok(())
+}
+
+fn append_event(app: &AppHandle, menu: &Menu<tauri::Wry>, event: &Event) -> Result<(), String> {
     let time = get_date_time(event);
     let time_str = get_human_readable_time(time);
-    menu.push(CustomMenuItem::new(
+    append_menu_item(
+        app,
+        menu,
         &event.id,
-        format!("{} {}  {}", "   ", time_str, &event.summary),
-    ));
-    menu.to_owned()
+        format!("   {time_str}  {}", event.summary),
+        true,
+    )
 }
 
-pub async fn update_try_app(app: &AppHandle) -> Result<(), String> {
+fn events_menu(app: &AppHandle) -> Result<Menu<tauri::Wry>, String> {
     let events = app
         .state::<AppState>()
         .calendars
@@ -121,114 +159,152 @@ pub async fn update_try_app(app: &AppHandle) -> Result<(), String> {
         .lock()
         .unwrap()
         .clone();
+    let menu = Menu::new(app).map_err(|err| err.to_string())?;
 
-    let mut system_tray_menu = SystemTrayMenu::new();
-
-    let mut ongoing_event_items: Vec<CustomMenuItem> = vec![];
     if !events.now.is_empty() {
         let end_time = time_to_relative_format(events.now.first().unwrap().clone().end.unwrap());
-
-        let mut ongoing = CustomMenuItem::new("ongoing", format!("Ending {}", end_time));
-        #[cfg(target_os = "macos")]
-        {
-            ongoing = ongoing.native_image(tauri::NativeImage::StatusAvailable);
-        }
-        let ongoing = ongoing.disabled();
-
-        ongoing_event_items.push(ongoing);
-
-        for event in events.now.iter() {
-            ongoing_event_items = event_to_relative_time_string(event, &mut ongoing_event_items);
-        }
-
-        for menu in ongoing_event_items.iter() {
-            system_tray_menu = system_tray_menu.add_item(menu.to_owned());
+        append_header(
+            app,
+            &menu,
+            "ongoing",
+            format!("Ending {end_time}"),
+            NativeIcon::StatusAvailable,
+        )?;
+        for event in &events.now {
+            append_event(app, &menu, event)?;
         }
     }
 
-    let mut upcoming_event_items: Vec<CustomMenuItem> = vec![];
     if !events.upcoming.is_empty() {
         let start_time =
             time_to_relative_format(events.upcoming.first().unwrap().clone().start.unwrap());
-        let mut upcoming = CustomMenuItem::new("upcoming", format!("Upcoming {}", start_time));
-        #[cfg(target_os = "macos")]
-        {
-            upcoming = upcoming.native_image(tauri::NativeImage::StatusPartiallyAvailable);
-        }
-        let upcoming = upcoming.disabled();
-        upcoming_event_items.push(upcoming);
-
-        for event in events.upcoming.iter() {
-            upcoming_event_items = event_to_relative_time_string(event, &mut upcoming_event_items);
-        }
-
-        for menu in upcoming_event_items.iter() {
-            system_tray_menu = system_tray_menu.add_item(menu.to_owned());
+        append_header(
+            app,
+            &menu,
+            "upcoming",
+            format!("Upcoming {start_time}"),
+            NativeIcon::StatusPartiallyAvailable,
+        )?;
+        for event in &events.upcoming {
+            append_event(app, &menu, event)?;
         }
     }
 
-    let mut tomorrow_event_items: Vec<CustomMenuItem> = vec![];
     if !events.tomorrow.is_empty() {
-        let mut tomorrow = CustomMenuItem::new("tomorrow", "Tomorrow");
-        #[cfg(target_os = "macos")]
-        {
-            tomorrow = tomorrow.native_image(tauri::NativeImage::StatusUnavailable);
-        }
-        let tomorrow = tomorrow.disabled();
-        tomorrow_event_items.push(tomorrow);
-
-        for event in events.tomorrow.iter() {
-            tomorrow_event_items = event_to_relative_time_string(event, &mut tomorrow_event_items);
-        }
-
-        for menu in tomorrow_event_items.iter() {
-            system_tray_menu = system_tray_menu.add_item(menu.to_owned());
+        append_header(
+            app,
+            &menu,
+            "tomorrow",
+            "Tomorrow".to_string(),
+            NativeIcon::StatusUnavailable,
+        )?;
+        for event in &events.tomorrow {
+            append_event(app, &menu, event)?;
         }
     }
-
-    let quit = CustomMenuItem::new("quit", "Quit Notor app completely");
-    let settings = CustomMenuItem::new("settings", "Add new account");
 
     for email in app.state::<AppState>().calendars.sign_in_emails() {
-        system_tray_menu = system_tray_menu.add_item(CustomMenuItem::new(
+        append_menu_item(
+            app,
+            &menu,
             format!("signin:{email}"),
             format!("⚠ Sign in again: {email}"),
-        ));
+            true,
+        )?;
     }
 
-    system_tray_menu = system_tray_menu
-        .add_native_item(SystemTrayMenuItem::Separator)
-        .add_item(CustomMenuItem::new("show_app", "Notor App"))
-        .add_item(settings)
-        .add_native_item(SystemTrayMenuItem::Separator)
-        .add_item(quit);
+    let separator = PredefinedMenuItem::separator(app).map_err(|err| err.to_string())?;
+    let show_app = MenuItem::with_id(app, "show_app", "Notor App", true, None::<&str>)
+        .map_err(|err| err.to_string())?;
+    let settings = MenuItem::with_id(app, "settings", "Add new account", true, None::<&str>)
+        .map_err(|err| err.to_string())?;
+    let separator_after_settings =
+        PredefinedMenuItem::separator(app).map_err(|err| err.to_string())?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Notor app completely", true, None::<&str>)
+        .map_err(|err| err.to_string())?;
+    menu.append_items(&[
+        &separator,
+        &show_app,
+        &settings,
+        &separator_after_settings,
+        &quit,
+    ])
+    .map_err(|err| err.to_string())?;
 
-    let mut tray = SystemTray::new().with_id("events_tray");
+    Ok(menu)
+}
+
+fn handle_tray_menu(app: &AppHandle, id: &str) {
+    if id == "quit" {
+        std::process::exit(0);
+    } else if id == "show_app" {
+        println!("show app");
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+    } else if id == "settings" || id.starts_with("signin:") {
+        let _ = open_auth_window(app);
+    }
+}
+
+fn handle_tray_click(tray: &TrayIcon, event: TrayIconEvent) {
+    let TrayIconEvent::Click {
+        button: MouseButton::Right,
+        button_state: MouseButtonState::Up,
+        position,
+        ..
+    } = event
+    else {
+        return;
+    };
+
+    let Some(window) = tray.app_handle().get_webview_window("main") else {
+        return;
+    };
+    match window.is_visible() {
+        Ok(true) => {
+            let _ = window.hide();
+        }
+        Ok(false) => {
+            if let Ok(window_size) = window.outer_size() {
+                let physical_pos = PhysicalPosition {
+                    x: position.x as i32,
+                    y: position.y as i32 - window_size.height as i32,
+                };
+                let _ = window.set_position(tauri::Position::Physical(physical_pos));
+            }
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+        Err(_) => {}
+    }
+}
+
+fn install_tray(app: &AppHandle) -> Result<(), String> {
+    let menu = events_menu(app)?;
+    let mut builder = TrayIconBuilder::with_id(TRAY_ID)
+        .menu(&menu)
+        .show_menu_on_left_click(true)
+        .on_menu_event(|app, event| handle_tray_menu(app, event.id.as_ref()))
+        .on_tray_icon_event(handle_tray_click);
     #[cfg(target_os = "macos")]
     {
-        tray = tray.with_title("Event in 2mins");
+        builder = builder.title("Event in 2mins").icon_as_template(true);
     }
-    let _ = tray.with_menu(system_tray_menu).build(app);
-
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    builder.build(app).map_err(|err| err.to_string())?;
     Ok(())
 }
 
-fn build_tray_app(app_handle: &tauri::App) -> Result<(), ()> {
-    let quit = CustomMenuItem::new("quit", "Quit Notor app completely             ❌");
-    let settings = CustomMenuItem::new("settings", "Add new account");
-    let system_tray_menu = SystemTrayMenu::new()
-        .add_item(CustomMenuItem::new("show_app", "Notor App"))
-        .add_item(settings)
-        .add_native_item(SystemTrayMenuItem::Separator)
-        .add_item(quit);
-
-    let mut tray = SystemTray::new().with_id("events_tray");
-    #[cfg(target_os = "macos")]
-    {
-        tray = tray.with_title("Event in 2mins");
-    }
-    let _ = tray.with_menu(system_tray_menu).build(app_handle);
-    Ok(())
+pub async fn update_try_app(app: &AppHandle) -> Result<(), String> {
+    let menu = events_menu(app)?;
+    let Some(tray) = app.tray_by_id(TRAY_ID) else {
+        return install_tray(app);
+    };
+    tray.set_menu(Some(menu)).map_err(|err| err.to_string())
 }
 
 #[tauri::command]
@@ -372,91 +448,39 @@ async fn main() {
             get_preferences,
             sign_in_again,
         ])
-        .on_system_tray_event(move |app, event| match event {
-            SystemTrayEvent::RightClick { position, size, .. } => {
-                let window = app.get_webview_window("main").unwrap();
-                let visible = window.is_visible().unwrap();
-                if visible {
-                    window.hide().unwrap();
-                } else {
-                    let window_size = window.outer_size().unwrap();
-                    let physical_pos = PhysicalPosition {
-                        x: position.x as i32 + (size.width as i32) / 2,
-                        y: position.y as i32 - window_size.height as i32,
-                    };
-
-                    let _ = window.set_position(tauri::Position::Physical(physical_pos));
-                    window.show().unwrap();
-                    window.set_focus().unwrap();
-                }
-            }
-            SystemTrayEvent::LeftClick {
-                position: _,
-                size: _,
-                ..
-            } => {
-                println!("system tray received a left click");
-            }
-            SystemTrayEvent::DoubleClick {
-                position: _,
-                size: _,
-                ..
-            } => {
-                println!("system tray received a double click");
-            }
-            SystemTrayEvent::MenuItemClick { id, .. } => {
-                if id.as_str() == "quit" {
-                    std::process::exit(0);
-                } else if id.as_str() == "show_app" {
-                    println!("show app");
-                    let window = app.get_webview_window("main").unwrap();
-                    // let visible = window.is_visible().unwrap();
-                    window.show().unwrap();
-                    window.set_focus().unwrap();
-                } else if id.as_str() == "settings" || id.starts_with("signin:") {
-                    let result = open_auth_window(&app);
-                    if result.is_err() {
-                        // log error
-                    }
-                }
-            }
-            _ => {}
-        })
-        .on_window_event(|event| match event.event() {
+        .on_window_event(|window, event| match event {
             tauri::WindowEvent::CloseRequested { api, .. } => {
-                event.window().hide().unwrap();
+                window.hide().unwrap();
                 api.prevent_close();
             }
             tauri::WindowEvent::Focused(false) => {
-                if event.window().label() == "main" {
-                    event.window().hide().unwrap();
+                if window.label() == "main" {
+                    window.hide().unwrap();
                 }
 
-                if event.window().label() == "alert" {
-                    if !cfg!(debug_assertions) {
-                        event.window().show().unwrap();
-                        event.window().set_focus().unwrap();
-                    };
+                if window.label() == "alert" && !cfg!(debug_assertions) {
+                    window.show().unwrap();
+                    window.set_focus().unwrap();
                 }
             }
             tauri::WindowEvent::Resized(size) => {
-                if event.window().label() == "alert" {
+                if window.label() == "alert" {
                     println!("Resized {:?}", size);
-                    let app = event.window().app_handle();
+                    let app = window.app_handle();
                     let state = app.state::<AppState>();
-                    if let Ok(initial_size) = app.state::<AppState>().alert_size.lock() {
+                    if let Ok(initial_size) = state.alert_size.lock() {
                         println!("Initial size {:?}", &initial_size);
-                        event.window().set_size(initial_size.to_owned()).unwrap();
+                        window.set_size(initial_size.to_owned()).unwrap();
                         let position = state.alert_position.lock().unwrap();
                         println!("Initial position {:?}", &position);
-                        event.window().set_position(position.to_owned()).unwrap();
+                        window.set_position(position.to_owned()).unwrap();
                     };
                 }
             }
             _ => {}
         })
         .setup(|app| {
-            build_tray_app(app).unwrap();
+            install_tray(app.handle()).expect("failed to create the tray icon");
 
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
@@ -467,26 +491,27 @@ async fn main() {
             #[cfg(target_os = "macos")]
             window.set_always_on_top(false).unwrap();
 
-            let handle = app.handle();
+            let handle = app.handle().clone();
             let shared_handle = handle.clone();
             tauri::async_runtime::spawn(async move {
                 // let shared_handle = handle.clone();
-                match tauri::updater::builder(shared_handle).check().await {
-                    Ok(update) => {
-                        println!("Notor Update: {}", update.is_update_available());
-                        if update.is_update_available() {
-                            update.download_and_install().await.unwrap();
+                match shared_handle.updater() {
+                    Ok(updater) => match updater.check().await {
+                        Ok(Some(update)) => {
+                            let _ = update.download_and_install(|_, _| {}, || {}).await;
                         }
-                    }
+                        Ok(None) => println!("Notor update: None"),
+                        Err(e) => println!("Notor update failed: {e}"),
+                    },
                     Err(e) => {
-                        println!("Notor Update failed to get update: {}", e);
+                        println!("Notor Updater not configured: {e}");
                     }
                 }
             });
             // let boxed_handle = Box::new(handle);
 
             thread::spawn(move || {
-                server::start(handle.clone()).unwrap();
+                server::start(handle).unwrap();
             });
 
             let is_debug_mode = if cfg!(debug_assertions) { true } else { false };

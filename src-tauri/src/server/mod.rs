@@ -15,10 +15,10 @@ use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
 use std::{fs, path::PathBuf};
-use tauri::api::notification::{Notification, Sound};
-use tauri::{AppHandle, Manager, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::update_try_app;
+use tauri_plugin_notification::NotificationExt;
 
 pub fn open_auth_window(app: &AppHandle) -> Result<(), String> {
     if let Some(auth_window) = app.get_webview_window("auth") {
@@ -199,10 +199,12 @@ pub async fn run_timer_until_stopped(handle: AppHandle) -> Result<(), anyhow::Er
                         event.summary, reminder.offset_minutes
                     )
                 };
-                if let Err(err) = Notification::new(&handle.config().identifier)
+                if let Err(err) = handle
+                    .notification()
+                    .builder()
                     .title(event.summary.to_string())
                     .body(body)
-                    .sound(Sound::Default)
+                    .sound("default")
                     .show()
                 {
                     println!("Failed to show notification: {err}");
@@ -219,7 +221,9 @@ pub async fn run_timer_until_stopped(handle: AppHandle) -> Result<(), anyhow::Er
 }
 
 fn fired_alerts_path(handle: &AppHandle) -> PathBuf {
-    handle.path().app_data_dir()
+    handle
+        .path()
+        .app_data_dir()
         .unwrap_or_default()
         .join("fired_alerts.json")
 }
@@ -229,8 +233,10 @@ fn fired_alerts_path(handle: &AppHandle) -> PathBuf {
 /// files, so this is no longer called.
 #[allow(dead_code)]
 pub async fn migrate_app_state(app_handle: &AppHandle) -> Result<(), String> {
-    let data_path =
-        app_handle.path().app_data_dir().unwrap_or(PathBuf::default());
+    let data_path = app_handle
+        .path()
+        .app_data_dir()
+        .unwrap_or(PathBuf::default());
     let old_path: PathBuf = data_path.join("googleauthtoken.json");
     let new_path: PathBuf = data_path.join("notor_accounts.json");
 
@@ -268,8 +274,10 @@ pub async fn migrate_app_state(app_handle: &AppHandle) -> Result<(), String> {
 
 #[allow(dead_code)]
 pub async fn read_account_state(app_handle: &AppHandle) -> Result<Vec<StateToken>, String> {
-    let data_path =
-        app_handle.path().app_data_dir().unwrap_or(PathBuf::default());
+    let data_path = app_handle
+        .path()
+        .app_data_dir()
+        .unwrap_or(PathBuf::default());
     let token_path: PathBuf = data_path.join("notor_accounts.json");
     let tokens = match fs::read_to_string(token_path.clone()) {
         Ok(tokens) => {
@@ -296,8 +304,10 @@ pub async fn read_account_state(app_handle: &AppHandle) -> Result<Vec<StateToken
 }
 
 pub async fn get_app_preferences(app_handle: &AppHandle) -> Result<Preferences, String> {
-    let storage_path =
-        app_handle.path().app_data_dir().unwrap_or(PathBuf::default());
+    let storage_path = app_handle
+        .path()
+        .app_data_dir()
+        .unwrap_or(PathBuf::default());
     Preferences::load_from_file(storage_path).await
 }
 
