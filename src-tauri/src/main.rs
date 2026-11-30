@@ -451,8 +451,10 @@ async fn main() {
         ])
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::CloseRequested { api, .. } => {
-                window.hide().unwrap();
-                api.prevent_close();
+                if window.label() == "main" {
+                    window.hide().unwrap();
+                    api.prevent_close();
+                }
             }
             tauri::WindowEvent::Focused(false) => {
                 if window.label() == "main" {
