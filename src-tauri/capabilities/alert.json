@@ -1,0 +1,15 @@
+{
+  "identifier": "alert",
+  "windows": ["alert"],
+  "permissions": [
+    "core:default",
+    "notification:default",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        { "url": "https://meet.google.com/*" },
+        { "url": "https://*.zoom.us/*" }
+      ]
+    }
+  ]
+}
