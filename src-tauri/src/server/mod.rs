@@ -75,7 +75,6 @@ pub async fn open_alert_window(app: &AppHandle, title: String) -> Result<(), Str
         .maximizable(false)
         .minimizable(false)
         .always_on_top(true)
-        .resizable(false)
         .build()
         .map_err(|_| "Failed to create auth window")?;
     window.show().unwrap();
