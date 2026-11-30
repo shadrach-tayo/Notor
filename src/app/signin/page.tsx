@@ -124,8 +124,10 @@ export default function SignInPage() {
   async function connect() {
     setCode("waiting");
     try {
-      const { invoke } = await import("@tauri-apps/api/tauri");
-      const result = await invoke<{ phase?: string; url?: string }>("start_google_login");
+      const { invoke } = await import("@tauri-apps/api/core");
+      const result = await invoke<{ phase?: string; url?: string }>(
+        "start_google_login",
+      );
       if (result?.phase === "open_failed") {
         setUrl(result.url ?? "");
         setCode("open_failed");
@@ -140,7 +142,7 @@ export default function SignInPage() {
 
   async function cancel() {
     try {
-      const { invoke } = await import("@tauri-apps/api/tauri");
+      const { invoke } = await import("@tauri-apps/api/core");
       await invoke("cancel_google_login");
     } catch {
       // The window still shows that sign-in was cancelled here.
@@ -150,7 +152,7 @@ export default function SignInPage() {
 
   async function reopen() {
     try {
-      const { invoke } = await import("@tauri-apps/api/tauri");
+      const { invoke } = await import("@tauri-apps/api/core");
       await invoke("open_sign_in_page");
     } catch {
       if (url) window.open(url, "_blank", "noopener,noreferrer");
@@ -162,7 +164,9 @@ export default function SignInPage() {
   return (
     <main className="bg-background flex h-full min-h-screen flex-col items-center justify-center gap-4 rounded-md p-24 text-center">
       <h1 className="text-xl font-medium">{phase.title}</h1>
-      {phase.detail ? <p className="max-w-md text-sm opacity-80">{phase.detail}</p> : null}
+      {phase.detail ? (
+        <p className="max-w-md text-sm opacity-80">{phase.detail}</p>
+      ) : null}
       {code === "idle" ? (
         <Button type="button" onClick={connect}>
           Continue with Google
